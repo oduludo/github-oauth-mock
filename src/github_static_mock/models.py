@@ -52,3 +52,8 @@ class UserResponse(BaseModel):
     following: int
     created_at: str
     updated_at: str
+
+
+class UpcomingUser(BaseModel):
+    name: str
+    login: str
