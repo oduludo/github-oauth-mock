@@ -14,8 +14,19 @@ from github_static_mock.models import AuthorizeQueryParams, AccessTokenResponse,
 logger = logging.getLogger(__name__)
 app = FastAPI()
 
+
+async def get_upcoming_user() -> UpcomingUser:
+    cache = Redis(host='localhost', port=6379, db=0)
+    raw_data = await cache.get('upcoming_user')
+
+    if raw_data is None:
+        raise NoUpcomingUserException()
+
+    return UpcomingUser(**json.loads(raw_data.decode('utf-8')))
+
+
 @app.get('/login/oauth/authorize')
-def authorize(query: Annotated[AuthorizeQueryParams, Query()]):
+def authorize(query: Annotated[AuthorizeQueryParams, Query()]) -> Response:
     """
     Authorize application.
 
@@ -37,40 +48,39 @@ def authorize(query: Annotated[AuthorizeQueryParams, Query()]):
 
 
 @app.post('/login/oauth/access_token')
-def access_token(grant_type: Annotated[str, Form()], code: Annotated[str, Form()]):
+async def access_token(grant_type: Annotated[str, Form()], code: Annotated[str, Form()]) -> AccessTokenResponse:
     """
     Exchange code for access token.
 
     NOTE: This endpoint receives form data (application/x-www-form-urlencoded), not JSON. This is the standard for the
     GitHub API. While GitHub also supports application/json and application/xml, this mock does not.
 
-    As this endpoint implementation is static, the grant_type and code are ignored.
+    As this endpoint implementation is static, the grant_type and code are ignored. The access token is specific to the
+    mocked user (using the login name) to prevent the client application perceiving all requests as coming from the same
+    user.
+
     :return:
     """
+    upcoming_user = await get_upcoming_user()
+
     return AccessTokenResponse(
-        access_token='gho_myososecretbearertoken',
+        access_token=f'gho_myososecretbearertoken_{upcoming_user.login}',
         token_type='bearer',
         scope=''
     )
 
 
 @app.get('/user')
-async def user(request: Request):
+async def user(request: Request) -> UserResponse:
     if 'Bearer ' not in request.headers.get('Authorization', ''):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
-    cache = Redis(host='localhost', port=6379, db=0)
-    raw_data = await cache.get('upcoming_user')
-
-    if raw_data is None:
-        raise NoUpcomingUserException()
-
-    user_model = UpcomingUser(**json.loads(raw_data.decode('utf-8')))
+    upcoming_user = await get_upcoming_user()
 
     return UserResponse(**{
-        'login': user_model.login,
+        'login': upcoming_user.login,
         'id': 14993302,
         'node_id': 'MDQ6VXNlcjE0OTkzMzAy',
         'avatar_url': 'https://avatars.githubusercontent.com/u/14993302?v=4',
@@ -89,7 +99,7 @@ async def user(request: Request):
         'type': 'User',
         'user_view_type': 'public',
         'site_admin': False,
-        'name': user_model.name,
+        'name': upcoming_user.name,
         'company': 'Monsters, Inc.',
         'blog': '',
         'location': 'The Netherlands',
@@ -121,7 +131,7 @@ async def store_upcoming_user(request: Request, data: UpcomingUser) -> Response:
     return Response(status_code=status.HTTP_201_CREATED)
 
 
-def start():
+def start() -> None:
     """Launched with `poetry run start` at root level"""
     uvicorn.run('github_static_mock.app:app', host='0.0.0.0', port=9000, reload=True)
 
