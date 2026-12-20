@@ -1,6 +1,10 @@
+import os
 from typing import Literal
 
 from pydantic import BaseModel, HttpUrl
+
+ELEKTO_HOST = os.environ.get('ELEKTO_HOST', 'localhost')
+ELEKTO_PORT = os.environ.get('ELEKTO_PORT', '8000')
 
 
 class AuthorizeQueryParams(BaseModel):
@@ -8,7 +12,7 @@ class AuthorizeQueryParams(BaseModel):
     response_type: Literal['code']
     scope: str
     state: str
-    redirect_uri: HttpUrl = 'http://localhost:8000/oauth/github/callback'
+    redirect_uri: HttpUrl = f'http://{ELEKTO_HOST}:{ELEKTO_PORT}/oauth/github/callback'
 
 
 class AccessTokenResponse(BaseModel):

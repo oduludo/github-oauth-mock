@@ -51,5 +51,5 @@ Authorization header containing `Bearer `, the token itself is not evaluated. Ca
 upcoming user in cache results in an HTTP400 Bad Request.
 
 ```shell
-http "http://localhost:9000/user" "Authorization: Bearer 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"
+http "http://localhost:9000/user" "Authorization: Bearer gho_xxx"
 ```
