@@ -1,0 +1,59 @@
+name: Publish to Docker Hub
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve version
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          DOCKERHUB_REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag '$TAG' is not a valid semver version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "source=ghcr.io/${GITHUB_REPOSITORY,,}:$version" >> "$GITHUB_OUTPUT"
+          echo "target=${DOCKERHUB_REPOSITORY:-$DOCKERHUB_USERNAME/${GITHUB_REPOSITORY#*/}}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Copies the existing multi-platform manifest list as-is (no rebuild)
+      - name: Copy multi-platform image to Docker Hub
+        env:
+          SRC: ${{ steps.version.outputs.source }}
+          DST: ${{ steps.version.outputs.target }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          docker buildx imagetools inspect "$SRC"
+
+          tags=(-t "$DST:$VERSION")
+          if [[ "$PRERELEASE" != "true" ]]; then
+            tags+=(-t "$DST:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" "$SRC"
+          docker buildx imagetools inspect "$DST:$VERSION"

@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 
 from typing import Annotated
 
@@ -14,9 +15,11 @@ from github_static_mock.models import AuthorizeQueryParams, AccessTokenResponse,
 logger = logging.getLogger(__name__)
 app = FastAPI()
 
+CACHE_HOST = os.environ.get("CACHE_HOST", "localhost")
+
 
 async def get_upcoming_user() -> UpcomingUser:
-    cache = Redis(host='localhost', port=6379, db=0)
+    cache = Redis(host=CACHE_HOST, port=6379, db=0)
     raw_data = await cache.get('upcoming_user')
 
     if raw_data is None:
@@ -126,7 +129,7 @@ async def store_upcoming_user(request: Request, data: UpcomingUser) -> Response:
     :param data:
     :return:
     """
-    cache = Redis(host='localhost', port=6379, db=0)
+    cache = Redis(host=CACHE_HOST, port=6379, db=0)
     await cache.set('upcoming_user', data.model_dump_json())
     return Response(status_code=status.HTTP_201_CREATED)
 
